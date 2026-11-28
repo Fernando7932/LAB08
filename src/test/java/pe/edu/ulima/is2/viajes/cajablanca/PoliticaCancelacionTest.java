@@ -123,4 +123,11 @@ public class PoliticaCancelacionTest {
         Reserva reserva = crearReserva(EstadoReserva.CONFIRMADA, false, CategoriaCliente.VIP, 7);
         assertEquals(25, politica.porcentajeReembolso(reserva, FECHA_CANCELACION));
     }
+
+    @Test
+    @DisplayName("D5 - Límite mismo día (diasAntes = 0) con seguro retorna 100%")
+    void testLimiteMismoDiaConSeguro() {
+        Reserva reserva = crearReserva(EstadoReserva.CONFIRMADA, true, CategoriaCliente.REGULAR, 0);
+        assertEquals(100, politica.porcentajeReembolso(reserva, FECHA_CANCELACION));
+    }
 }

@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -276,5 +277,51 @@ class ReservaServiceTest {
         assertEquals(new BigDecimal("500.00"), reembolso);
         assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
         assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("D5 - Reservar persiste los cupos descontados en paqueteRepository")
+    void reservarPersisteCuposEnRepositorio() {
+        int[] cuposGuardados = {-1};
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        when(calculadoraPrecio.calcular(paquete, 2, CategoriaCliente.FRECUENTE, false))
+                .thenReturn(new BigDecimal("2813.00"));
+        when(pasarelaPago.cobrar("4111111111111111", new BigDecimal("2813.00")))
+                .thenReturn(ResultadoPago.aprobado("AUT123"));
+        doAnswer(inv -> {
+            PaqueteTuristico p = inv.getArgument(0);
+            cuposGuardados[0] = p.getCuposDisponibles();
+            return null;
+        }).when(paqueteRepository).guardar(paquete);
+        when(reservaRepository.guardar(any(Reserva.class))).thenAnswer(inv -> {
+            Reserva r = inv.getArgument(0);
+            r.setId(8L);
+            return r;
+        });
+
+        service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 2, false, "4111111111111111");
+
+        assertEquals(8, cuposGuardados[0]);
+    }
+
+    @Test
+    @DisplayName("D5 - Cancelar persiste los cupos liberados en paqueteRepository")
+    void cancelarPersisteCuposEnRepositorio() {
+        Reserva reserva = crearReservaConfirmada(9L, new BigDecimal("1000.00"), 2);
+        int[] cuposGuardados = {-1};
+        when(reservaRepository.buscarPorId(9L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(reserva, HOY)).thenReturn(50);
+        when(pasarelaPago.reembolsar("AUT123", new BigDecimal("500.00")))
+                .thenReturn(ResultadoPago.aprobado("REM003"));
+        doAnswer(inv -> {
+            PaqueteTuristico p = inv.getArgument(0);
+            cuposGuardados[0] = p.getCuposDisponibles();
+            return null;
+        }).when(paqueteRepository).guardar(paquete);
+
+        service.cancelar(9L);
+
+        assertEquals(10, cuposGuardados[0]);
     }
 }
