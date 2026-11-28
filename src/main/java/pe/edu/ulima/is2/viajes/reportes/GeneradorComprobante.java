@@ -19,54 +19,48 @@ public class GeneradorComprobante {
     private static final String PREFIJO_RUC_EMPRESA = "20";
     private static final double FACTOR_CON_IGV = 1.18;
 
-    private int c = 1;  // correlativo de boletas
-    private int c2 = 1; // correlativo de facturas
+    private int correlativoBoleta = 1;
+    private int correlativoFactura = 1;
 
-    // Genera el comprobante
-    public String generar(Reserva r, String tipo, String ruc, String razonSocial, String direccion,
-                          boolean detalle, LocalDate fecha) {
-        String s = "";
-        // obtener el total
-        double t = r.getMontoTotal().doubleValue();
-        if (r.getEstado() == EstadoReserva.CANCELADA) {
+    public String generar(Reserva reserva, String tipo, String ruc, String razonSocial, String direccion,
+                          boolean incluirDetalle, LocalDate fechaEmision) {
+        String comprobante = "";
+        double montoTotal = reserva.getMontoTotal().doubleValue();
+        if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
         if (tipo.equals("BOLETA")) {
-            // cabecera
-            s += "========================================\n";
-            s += "       AGENCIA DE VIAJES ULIMA TOURS\n";
-            s += "            RUC 20123456789\n";
-            s += "========================================\n";
-            s += "BOLETA DE VENTA ELECTRONICA B001-" + String.format("%06d", c) + "\n";
-            c++;
-            s += "Fecha de emision: " + (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
-                    + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear() + "\n";
-            s += "Cliente: " + r.getCliente().getNombres() + "\n";
-            // si el monto supera 700 se debe mostrar el documento del cliente
-            if (t > MONTO_MINIMO_DOCUMENTO) {
-                s += "Documento: " + r.getCliente().getTipoDocumento() + " "
-                        + r.getCliente().getNumeroDocumento() + "\n";
+            comprobante += "========================================\n";
+            comprobante += "       AGENCIA DE VIAJES ULIMA TOURS\n";
+            comprobante += "            RUC 20123456789\n";
+            comprobante += "========================================\n";
+            comprobante += "BOLETA DE VENTA ELECTRONICA B001-" + String.format("%06d", correlativoBoleta) + "\n";
+            correlativoBoleta++;
+            comprobante += "Fecha de emision: " + (fechaEmision.getDayOfMonth() < 10 ? "0" : "") + fechaEmision.getDayOfMonth() + "/"
+                    + (fechaEmision.getMonthValue() < 10 ? "0" : "") + fechaEmision.getMonthValue() + "/" + fechaEmision.getYear() + "\n";
+            comprobante += "Cliente: " + reserva.getCliente().getNombres() + "\n";
+            if (montoTotal > MONTO_MINIMO_DOCUMENTO) {
+                comprobante += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
+                        + reserva.getCliente().getNumeroDocumento() + "\n";
             }
-            s += "----------------------------------------\n";
-            if (detalle) {
-                // detalle del paquete
-                s += "Paquete: " + r.getPaquete().getCodigo() + " - " + r.getPaquete().getDestino() + "\n";
-                s += "Salida: " + (r.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
-                        + r.getPaquete().getFechaSalida().getDayOfMonth() + "/"
-                        + (r.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
-                        + r.getPaquete().getFechaSalida().getMonthValue() + "/"
-                        + r.getPaquete().getFechaSalida().getYear() + " (" + r.getPaquete().getDuracionDias()
+            comprobante += "----------------------------------------\n";
+            if (incluirDetalle) {
+                comprobante += "Paquete: " + reserva.getPaquete().getCodigo() + " - " + reserva.getPaquete().getDestino() + "\n";
+                comprobante += "Salida: " + (reserva.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
+                        + reserva.getPaquete().getFechaSalida().getDayOfMonth() + "/"
+                        + (reserva.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
+                        + reserva.getPaquete().getFechaSalida().getMonthValue() + "/"
+                        + reserva.getPaquete().getFechaSalida().getYear() + " (" + reserva.getPaquete().getDuracionDias()
                         + " dias)\n";
-                s += "Pasajeros: " + r.getPasajeros() + " x S/ "
-                        + String.format(Locale.US, "%.2f", r.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
-                if (r.isSeguroCancelacion()) {
-                    s += "Incluye seguro de cancelacion\n";
+                comprobante += "Pasajeros: " + reserva.getPasajeros() + " x S/ "
+                        + String.format(Locale.US, "%.2f", reserva.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
+                if (reserva.isSeguroCancelacion()) {
+                    comprobante += "Incluye seguro de cancelacion\n";
                 }
-                s += "----------------------------------------\n";
+                comprobante += "----------------------------------------\n";
             }
-            s += "TOTAL: S/ " + String.format(Locale.US, "%.2f", t) + "\n";
+            comprobante += "TOTAL: S/ " + String.format(Locale.US, "%.2f", montoTotal) + "\n";
         } else if (tipo.equals("FACTURA")) {
-            // validar ruc
             if (ruc == null || ruc.length() != LONGITUD_RUC
                     || !(ruc.startsWith(PREFIJO_RUC_PERSONA) || ruc.startsWith(PREFIJO_RUC_EMPRESA))) {
                 throw new IllegalArgumentException("RUC invalido");
@@ -74,60 +68,56 @@ public class GeneradorComprobante {
             if (razonSocial == null || razonSocial.trim().isEmpty()) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
-            // cabecera
-            s += "========================================\n";
-            s += "       AGENCIA DE VIAJES ULIMA TOURS\n";
-            s += "            RUC 20123456789\n";
-            s += "========================================\n";
-            s += "FACTURA ELECTRONICA F001-" + String.format("%06d", c2) + "\n";
-            c2++;
-            s += "Fecha de emision: " + (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
-                    + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear() + "\n";
-            s += "Senor(es): " + razonSocial.trim() + "\n";
-            s += "RUC: " + ruc + "\n";
+            comprobante += "========================================\n";
+            comprobante += "       AGENCIA DE VIAJES ULIMA TOURS\n";
+            comprobante += "            RUC 20123456789\n";
+            comprobante += "========================================\n";
+            comprobante += "FACTURA ELECTRONICA F001-" + String.format("%06d", correlativoFactura) + "\n";
+            correlativoFactura++;
+            comprobante += "Fecha de emision: " + (fechaEmision.getDayOfMonth() < 10 ? "0" : "") + fechaEmision.getDayOfMonth() + "/"
+                    + (fechaEmision.getMonthValue() < 10 ? "0" : "") + fechaEmision.getMonthValue() + "/" + fechaEmision.getYear() + "\n";
+            comprobante += "Senor(es): " + razonSocial.trim() + "\n";
+            comprobante += "RUC: " + ruc + "\n";
             if (direccion != null && !direccion.trim().isEmpty()) {
-                s += "Direccion: " + direccion.trim() + "\n";
+                comprobante += "Direccion: " + direccion.trim() + "\n";
             }
-            s += "----------------------------------------\n";
-            if (detalle) {
-                // detalle del paquete
-                s += "Paquete: " + r.getPaquete().getCodigo() + " - " + r.getPaquete().getDestino() + "\n";
-                s += "Salida: " + (r.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
-                        + r.getPaquete().getFechaSalida().getDayOfMonth() + "/"
-                        + (r.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
-                        + r.getPaquete().getFechaSalida().getMonthValue() + "/"
-                        + r.getPaquete().getFechaSalida().getYear() + " (" + r.getPaquete().getDuracionDias()
+            comprobante += "----------------------------------------\n";
+            if (incluirDetalle) {
+                comprobante += "Paquete: " + reserva.getPaquete().getCodigo() + " - " + reserva.getPaquete().getDestino() + "\n";
+                comprobante += "Salida: " + (reserva.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
+                        + reserva.getPaquete().getFechaSalida().getDayOfMonth() + "/"
+                        + (reserva.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
+                        + reserva.getPaquete().getFechaSalida().getMonthValue() + "/"
+                        + reserva.getPaquete().getFechaSalida().getYear() + " (" + reserva.getPaquete().getDuracionDias()
                         + " dias)\n";
-                s += "Pasajeros: " + r.getPasajeros() + " x S/ "
-                        + String.format(Locale.US, "%.2f", r.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
-                if (r.isSeguroCancelacion()) {
-                    s += "Incluye seguro de cancelacion\n";
+                comprobante += "Pasajeros: " + reserva.getPasajeros() + " x S/ "
+                        + String.format(Locale.US, "%.2f", reserva.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
+                if (reserva.isSeguroCancelacion()) {
+                    comprobante += "Incluye seguro de cancelacion\n";
                 }
-                s += "----------------------------------------\n";
+                comprobante += "----------------------------------------\n";
             }
-            // los paquetes internacionales son exportacion de servicios y no pagan IGV
-            if (r.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                s += "OP. EXONERADA: S/ " + String.format(Locale.US, "%.2f", t) + "\n";
-                s += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", 0.0) + "\n";
+            if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
+                comprobante += "OP. EXONERADA: S/ " + String.format(Locale.US, "%.2f", montoTotal) + "\n";
+                comprobante += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", 0.0) + "\n";
             } else {
-                double b = t / FACTOR_CON_IGV;
-                double i = t - b;
-                s += "OP. GRAVADA: S/ " + String.format(Locale.US, "%.2f", b) + "\n";
-                s += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", i) + "\n";
+                double opGravada = montoTotal / FACTOR_CON_IGV;
+                double igv = montoTotal - opGravada;
+                comprobante += "OP. GRAVADA: S/ " + String.format(Locale.US, "%.2f", opGravada) + "\n";
+                comprobante += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", igv) + "\n";
             }
-            s += "TOTAL: S/ " + String.format(Locale.US, "%.2f", t) + "\n";
+            comprobante += "TOTAL: S/ " + String.format(Locale.US, "%.2f", montoTotal) + "\n";
         } else {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
-        // pie
-        s += "========================================\n";
-        if (r.getCliente().getCategoria() == CategoriaCliente.VIP) {
-            s += "Gracias por ser cliente VIP!\n";
-        } else if (r.getCliente().getCategoria() == CategoriaCliente.FRECUENTE) {
-            s += "Gracias por viajar nuevamente con nosotros\n";
+        comprobante += "========================================\n";
+        if (reserva.getCliente().getCategoria() == CategoriaCliente.VIP) {
+            comprobante += "Gracias por ser cliente VIP!\n";
+        } else if (reserva.getCliente().getCategoria() == CategoriaCliente.FRECUENTE) {
+            comprobante += "Gracias por viajar nuevamente con nosotros\n";
         } else {
-            s += "Gracias por su preferencia\n";
+            comprobante += "Gracias por su preferencia\n";
         }
-        return s;
+        return comprobante;
     }
 }
