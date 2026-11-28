@@ -24,6 +24,12 @@ public class GeneradorComprobante {
 
     public String generar(Reserva reserva, String tipo, String ruc, String razonSocial, String direccion,
                           boolean incluirDetalle, LocalDate fechaEmision) {
+        return generar(new SolicitudComprobante(
+                reserva, tipo, ruc, razonSocial, direccion, incluirDetalle, fechaEmision));
+    }
+
+    public String generar(SolicitudComprobante solicitud) {
+        Reserva reserva = solicitud.reserva();
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
@@ -31,13 +37,14 @@ public class GeneradorComprobante {
         StringBuilder sb = new StringBuilder();
         double montoTotal = reserva.getMontoTotal().doubleValue();
 
-        if (tipo.equals("BOLETA")) {
-            agregarBoleta(sb, reserva, montoTotal, incluirDetalle, fechaEmision);
-        } else if (tipo.equals("FACTURA")) {
-            validarDatosFactura(ruc, razonSocial);
-            agregarFactura(sb, reserva, montoTotal, ruc, razonSocial, direccion, incluirDetalle, fechaEmision);
+        if (solicitud.tipo().equals("BOLETA")) {
+            agregarBoleta(sb, reserva, montoTotal, solicitud.incluirDetalle(), solicitud.fechaEmision());
+        } else if (solicitud.tipo().equals("FACTURA")) {
+            validarDatosFactura(solicitud.ruc(), solicitud.razonSocial());
+            agregarFactura(sb, reserva, montoTotal, solicitud.ruc(), solicitud.razonSocial(),
+                    solicitud.direccion(), solicitud.incluirDetalle(), solicitud.fechaEmision());
         } else {
-            throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
+            throw new IllegalArgumentException("Tipo de comprobante desconocido: " + solicitud.tipo());
         }
 
         agregarPie(sb, reserva.getCliente().getCategoria());
