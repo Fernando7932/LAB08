@@ -21,77 +21,83 @@ public class ReporteVentas {
     private static final double TASA_COMISION_BASE = 0.01;
 
     public String generar(List<Reserva> reservas, int mes, int anio) {
-        String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
-        reporte += "----------------------------------------\n";
+        List<Reserva> confirmadasDelMes = filtrarConfirmadasDelMes(reservas, mes, anio);
+        ResumenDestino nacional = resumirPorDestino(confirmadasDelMes, TipoDestino.NACIONAL);
+        ResumenDestino internacional = resumirPorDestino(confirmadasDelMes, TipoDestino.INTERNACIONAL);
 
-        double totalNacional = 0;
-        int cantidadNacional = 0;
-        int pasajerosNacional = 0;
+        int totalReservas = nacional.cantidad + internacional.cantidad;
+        int totalPasajeros = nacional.pasajeros + internacional.pasajeros;
+        double totalGeneral = nacional.monto + internacional.monto;
+        double comision = calcularComision(totalGeneral);
+
+        StringBuilder reporte = new StringBuilder();
+        reporte.append(String.format("REPORTE DE VENTAS %02d/%d%n", mes, anio));
+        reporte.append("----------------------------------------\n");
+        reporte.append(formatearLineaResumen("Nacional:     ", nacional.cantidad, nacional.pasajeros, nacional.monto));
+        reporte.append(formatearLineaResumen("Internacional:", internacional.cantidad, internacional.pasajeros, internacional.monto));
+        reporte.append(formatearLineaResumen("TOTAL:        ", totalReservas, totalPasajeros, totalGeneral));
+        reporte.append("Comision vendedores: S/ ").append(formatearMoneda(comision)).append("\n");
+        reporte.append("Destino mas vendido: ").append(obtenerDestinoMasVendido(confirmadasDelMes)).append("\n");
+        return reporte.toString();
+    }
+
+    private List<Reserva> filtrarConfirmadasDelMes(List<Reserva> reservas, int mes, int anio) {
+        return reservas.stream()
+                .filter(r -> r.getEstado() == EstadoReserva.CONFIRMADA
+                        && r.getFechaReserva().getMonthValue() == mes
+                        && r.getFechaReserva().getYear() == anio)
+                .toList();
+    }
+
+    private ResumenDestino resumirPorDestino(List<Reserva> reservas, TipoDestino tipoDestino) {
+        double monto = 0;
+        int cantidad = 0;
+        int pasajeros = 0;
         for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
-                    totalNacional = totalNacional + reserva.getMontoTotal().doubleValue();
-                    cantidadNacional++;
-                    pasajerosNacional = pasajerosNacional + reserva.getPasajeros();
-                }
+            if (reserva.getPaquete().getTipoDestino() == tipoDestino) {
+                monto += reserva.getMontoTotal().doubleValue();
+                cantidad++;
+                pasajeros += reserva.getPasajeros();
             }
         }
-        reporte += "Nacional:      " + cantidadNacional + " reservas, " + pasajerosNacional + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional) + "\n";
+        return new ResumenDestino(cantidad, pasajeros, monto);
+    }
 
-        double totalInternacional = 0;
-        int cantidadInternacional = 0;
-        int pasajerosInternacional = 0;
-        for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                    totalInternacional = totalInternacional + reserva.getMontoTotal().doubleValue();
-                    cantidadInternacional++;
-                    pasajerosInternacional = pasajerosInternacional + reserva.getPasajeros();
-                }
-            }
-        }
-        reporte += "Internacional: " + cantidadInternacional + " reservas, " + pasajerosInternacional + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalInternacional) + "\n";
-        reporte += "TOTAL:         " + (cantidadNacional + cantidadInternacional) + " reservas, "
-                + (pasajerosNacional + pasajerosInternacional) + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional + totalInternacional) + "\n";
-
-        double comision;
-        double totalGeneral = totalNacional + totalInternacional;
+    private double calcularComision(double totalGeneral) {
         if (totalGeneral > UMBRAL_COMISION_ALTA) {
-            comision = totalGeneral * TASA_COMISION_ALTA;
-        } else if (totalGeneral > UMBRAL_COMISION_MEDIA) {
-            comision = totalGeneral * TASA_COMISION_MEDIA;
-        } else {
-            comision = totalGeneral * TASA_COMISION_BASE;
+            return totalGeneral * TASA_COMISION_ALTA;
         }
-        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
+        if (totalGeneral > UMBRAL_COMISION_MEDIA) {
+            return totalGeneral * TASA_COMISION_MEDIA;
+        }
+        return totalGeneral * TASA_COMISION_BASE;
+    }
 
+    private String obtenerDestinoMasVendido(List<Reserva> reservas) {
         Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
         for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
-                String destino = reserva.getPaquete().getDestino();
-                if (pasajerosPorDestino.containsKey(destino)) {
-                    pasajerosPorDestino.put(destino, pasajerosPorDestino.get(destino) + reserva.getPasajeros());
-                } else {
-                    pasajerosPorDestino.put(destino, reserva.getPasajeros());
-                }
-            }
+            pasajerosPorDestino.merge(reserva.getPaquete().getDestino(), reserva.getPasajeros(), Integer::sum);
         }
         String destinoMasVendido = "-";
         int maxPasajeros = 0;
-        for (String destino : pasajerosPorDestino.keySet()) {
-            if (pasajerosPorDestino.get(destino) > maxPasajeros) {
-                maxPasajeros = pasajerosPorDestino.get(destino);
-                destinoMasVendido = destino;
+        for (Map.Entry<String, Integer> entry : pasajerosPorDestino.entrySet()) {
+            if (entry.getValue() > maxPasajeros) {
+                maxPasajeros = entry.getValue();
+                destinoMasVendido = entry.getKey();
             }
         }
-        reporte += "Destino mas vendido: " + destinoMasVendido
-                + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "") + "\n";
-        return reporte;
+        return destinoMasVendido + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "");
+    }
+
+    private String formatearLineaResumen(String etiqueta, int cantidad, int pasajeros, double monto) {
+        return etiqueta + " " + cantidad + " reservas, " + pasajeros + " pasajeros, S/ "
+                + formatearMoneda(monto) + "\n";
+    }
+
+    private String formatearMoneda(double monto) {
+        return String.format(Locale.US, "%.2f", monto);
+    }
+
+    private record ResumenDestino(int cantidad, int pasajeros, double monto) {
     }
 }
