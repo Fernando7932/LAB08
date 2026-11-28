@@ -1,0 +1,14 @@
+# Carpetas generadas por Maven
+target/
+
+# Archivos de configuración de IDEs (por si usas IntelliJ, Eclipse o VS Code)
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
